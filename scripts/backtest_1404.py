@@ -131,7 +131,7 @@ def main():
         cross=[]
         for code,rows in series.items():
             j=ix[code].get(day)
-            if j is None or j<65: continue
+            if j is None or j<24: continue
             row=rows[j]
             if row[6]<=0 or row[4]<=0 or row[2]<=0 or row[3]<=0: continue
             meta=inst[code]
@@ -146,7 +146,7 @@ def main():
                 f=math.exp(pref[cutoff]-pref[k])
                 adjhist.append((z[0],z[1]*f,z[2]*f,z[3]*f,z[4]*f,z[5]*f,z[6],z[7]))
             cl=[z[4] for z in adjhist if z[4]>0]
-            if len(cl)<65: continue
+            if len(cl)<45: continue
             now=adjhist[-1][5] or adjhist[-1][4]
             cross.append(dict(code=code,symbol=meta["symbol"],j=j,row=row,cap=cap,now=now,cl=cl,adjhist=adjhist,score=0,prob=0,gap=0,volratio=0,vol20=0))
         if not cross: continue
