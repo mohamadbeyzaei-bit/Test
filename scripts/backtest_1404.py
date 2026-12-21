@@ -238,12 +238,13 @@ def main():
     for s in sigs:
         code=s["code"]; rows=by_code[code]; j=ix[code].get(s["date"])
         if j is None or j+1>=len(rows): continue
-        entryrow=rows[j+1]
-        if entryrow[6]<=0 or entryrow[1]<=0: continue
-        entry=entryrow[1]
         evd,pref=events[code]
+        traded=[r for r in rows[j+1:] if r[6]>0 and r[1]>0 and r[2]>0 and r[3]>0]
+        if not traded: continue
+        entryrow=traded[0]
+        entry=entryrow[1]
         for horizon in (10,30):
-            future=[r for r in rows[j+1:j+1+horizon] if r[6]>0 and r[2]>0 and r[3]>0]
+            future=traded[:horizon]
             if len(future)<horizon: continue
             exitrow=future[-1]; exitpx=exitrow[4]
             adj_entry=entry*factor(evd,pref,entryrow[0],exitrow[0])
