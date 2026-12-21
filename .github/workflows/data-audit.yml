@@ -52,6 +52,9 @@ jobs:
       - name: Inspect database schema and historical coverage
         run: python scripts/audit_db.py --db tse.sqlite --out reports/data_audit.json
 
+      - name: Validate backtest syntax
+        run: python -m py_compile scripts/backtest_1404.py
+
       - name: Run 1404 point-in-time backtest
         run: python scripts/backtest_1404.py --db tse.sqlite --out reports
 
