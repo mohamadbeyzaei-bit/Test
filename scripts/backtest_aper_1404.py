@@ -86,24 +86,26 @@ def find_peak(rows,j,peak_list,lookback=500):
 
 def simulate(rows, signal_j, peak, horizon=10):
     trigger=peak*1.01; stop=peak*0.97
-    future=rows[signal_j+1:signal_j+1+horizon]
-    entry_i=None; entry=None
-    for k,r in enumerate(future):
+    # Allow up to 10 sessions after the signal for the breakout entry.
+    entry_window=rows[signal_j+1:signal_j+1+horizon]
+    entry_j=None; entry=None
+    for k,r in enumerate(entry_window):
         d,o,h,l,c,v,val=r
         if h>=trigger:
-            entry_i=k
+            entry_j=signal_j+1+k
             entry=o if o>=trigger else trigger
             break
-    if entry_i is None:
+    if entry_j is None:
         return {"status":"NO_ENTRY","entry_date":"","entry_price":None,"exit_date":"","exit_price":None,"return_pct":None,"holding_sessions":0,"hit_date":""}
     target=entry*1.20
-    after=future[entry_i:entry_i+horizon]
+    # Holding period starts on the actual entry session, not the signal session.
+    after=rows[entry_j:entry_j+horizon]
     for k,r in enumerate(after):
         d,o,h,l,c,v,val=r
         # If both barriers are touched in one daily candle, conservatively assume stop first.
         if l<=stop and h>=target:
             fill=o if o<stop else stop
-            return {"status":"SL_AMBIGUOUS_SL_FIRST","entry_date":future[entry_i][0],"entry_price":entry,
+            return {"status":"SL_AMBIGUOUS_SL_FIRST","entry_date":rows[entry_j][0],"entry_price":entry,
                     "exit_date":d,"exit_price":fill,"return_pct":pct(fill,entry),"holding_sessions":k+1,"hit_date":d}
         if l<=stop:
             fill=o if o<stop else stop
