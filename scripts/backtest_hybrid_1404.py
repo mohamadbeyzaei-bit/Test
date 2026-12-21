@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Point-in-time 1404 backtest for baseline Hunter, hybrid Hunter v1 and COSMOS."""
+"""Point-in-time 1404 backtest for baseline Hunter, hybrid Hunter v1 and COSMOS.
 Uses only TSETMC SQLite data; no network calls or live Codal look-ahead.
 """
 import argparse, csv, json, math, sqlite3
