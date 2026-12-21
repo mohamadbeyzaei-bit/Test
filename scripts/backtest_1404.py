@@ -202,7 +202,7 @@ def main():
         hunt=[]
         for x in cross:
             ah=x["adjhist"][-100:]
-            if len(ah)<65: continue
+            if len(ah)<25: continue
             p=[z[4] for z in ah]; L=len(p); now=ah[-1][5] or ah[-1][4]
             res=max(z[2] for z in ah[L-24:L-4])
             base=all(z[2]<=res*1.005 for z in ah[L-4:L-1])
