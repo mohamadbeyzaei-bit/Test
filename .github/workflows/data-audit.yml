@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tsetmc-data-audit
+  group: tsetmc-data-audit-v2
   cancel-in-progress: true
 
 jobs:
