@@ -114,6 +114,7 @@ def factor(dates,pref,from_date,to_date):
     return math.exp(pref[b]-pref[a])
 
 def main():
+    global START, END
     ap=argparse.ArgumentParser()
     ap.add_argument("--db",required=True); ap.add_argument("--out",default="reports")
     ap.add_argument("--start",default=START); ap.add_argument("--end",default=END)
