@@ -16,7 +16,7 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout test repository
         uses: actions/checkout@v4
@@ -52,10 +52,18 @@ jobs:
       - name: Inspect database schema and historical coverage
         run: python scripts/audit_db.py --db tse.sqlite --out reports/data_audit.json
 
-      - name: Upload audit report
+      - name: Run 1404 point-in-time backtest
+        run: python scripts/backtest_1404.py --db tse.sqlite --out reports
+
+      - name: Upload audit and backtest reports
         uses: actions/upload-artifact@v4
         with:
-          name: tsetmc-data-audit
-          path: reports/data_audit.json
+          name: tsetmc-1404-backtest
+          path: |
+            reports/data_audit.json
+            reports/backtest_summary.json
+            reports/backtest_metrics.csv
+            reports/backtest_signals.csv
+            reports/backtest_outcomes.csv
           if-no-files-found: error
           retention-days: 30
