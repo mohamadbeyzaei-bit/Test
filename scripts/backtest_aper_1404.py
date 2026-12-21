@@ -67,17 +67,19 @@ def calc_canslim(code, rows, j, clients):
     ratio=sum(v is True for v in known)/len(known) if known else None
     return {"N":n_ok,"S":s_ok,"I":i_ok,"known":len(known),"pass_ratio":ratio}
 
-def find_peak(rows,j,lookback=500):
-    # App peaks(): local high over +/-10 sessions. Only use peaks already confirmed
-    # by 10 subsequent sessions at signal time, avoiding future-data leakage.
+def build_peaks(rows):
+    # Precompute the app's +/-10-session local highs once per symbol.
+    return [(rows[i][2],i) for i in range(10,len(rows)-10)
+            if rows[i][2]>0 and all(rows[k][2]<=rows[i][2] for k in range(i-10,i+11))]
+
+def find_peak(rows,j,peak_list,lookback=500):
+    # Only use peaks already confirmed by 10 subsequent sessions (causal).
     lo=max(10,j-lookback); hi=j-10
-    peaks=[]
-    for i in range(lo,hi+1):
-        ph=rows[i][2]
-        if ph>0 and all(rows[k][2]<=ph for k in range(i-10,i+11)):
-            peaks.append((ph,i))
+    indices=[x[1] for x in peak_list]
+    a=bisect_right(indices,lo-1)
+    b=bisect_right(indices,hi)
     now=rows[j][4]
-    near=[(ph,i) for ph,i in peaks if ph>=now and now>=ph*0.93]
+    near=[(ph,i) for ph,i in peak_list[a:b] if ph>=now and now>=ph*0.93]
     if not near: return None
     ph,i=min(near,key=lambda z:z[0])
     return ph,i,(1-now/ph)*100
@@ -140,11 +142,12 @@ def main():
     signals=[]; outcomes=[]
     for code,rows in series.items():
         if len(rows)<270: continue
+        peak_list=build_peaks(rows)
         # Date-to-row index; signals only during 1404.
         for j,r in enumerate(rows):
             day=r[0]
             if not (START<=day<=END) or r[5]<=0 or r[4]<=0: continue
-            peak=find_peak(rows,j,500)
+            peak=find_peak(rows,j,peak_list,500)
             if not peak: continue
             ph,pi,gap=peak
             cs=calc_canslim(code,rows,j,clients)
