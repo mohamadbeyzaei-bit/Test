@@ -1,0 +1,73 @@
+name: Hybrid Hunter ablation and out-of-sample validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backtest_hybrid_experiments.py"
+      - ".github/workflows/hybrid-experiments.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hybrid-experiments
+  cancel-in-progress: true
+
+jobs:
+  experiments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Download and verify TSETMC database
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --retry-delay 3 https://github.com/ghodsizadeh/tehran-stocks/releases/download/data-latest/tse.sqlite.zst --output tse.sqlite.zst
+          curl --fail --location --retry 4 --retry-delay 3 https://github.com/ghodsizadeh/tehran-stocks/releases/download/data-latest/SHA256SUMS --output SHA256SUMS
+          grep 'tse.sqlite.zst' SHA256SUMS | sha256sum --check -
+          python - <<'PY'
+          import zstandard
+          with open("tse.sqlite.zst", "rb") as src, open("tse.sqlite", "wb") as dst:
+              zstandard.ZstdDecompressor().copy_stream(src, dst)
+          PY
+      - name: Run 1404 component ablations
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/backtest_hybrid_experiments.py
+          for variant in full no_flow no_volume no_relative_strength no_breakout no_rsi_macd no_ichimoku no_turnover; do
+            python scripts/backtest_hybrid_experiments.py --db tse.sqlite --start 2025-03-21 --end 2026-03-20 --variant "$variant" --out "reports/1404/$variant"
+          done
+      - name: Run untouched 1405 out-of-sample period
+        run: |
+          set -euo pipefail
+          python scripts/backtest_hybrid_experiments.py --db tse.sqlite --start 2026-03-21 --end 2026-06-30 --variant full --out reports/1405_oos
+      - name: Build consolidated experiment table
+        run: |
+          python - <<'PY'
+          import csv, glob, os
+          rows=[]
+          for path in glob.glob("reports/**/backtest_metrics.csv", recursive=True):
+              with open(path, encoding="utf-8-sig", newline="") as f:
+                  for r in csv.DictReader(f):
+                      r["experiment_path"]=path
+                      rows.append(r)
+          os.makedirs("reports", exist_ok=True)
+          fields=sorted({k for r in rows for k in r})
+          with open("reports/experiment_metrics.csv","w",encoding="utf-8-sig",newline="") as f:
+              w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(rows)
+          print("rows:",len(rows))
+          PY
+      - name: Upload experiment reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-ablation-oos-reports
+          path: reports/
+          if-no-files-found: error
+          retention-days: 30
