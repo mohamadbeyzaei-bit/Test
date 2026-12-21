@@ -199,12 +199,7 @@ def main():
         # Hunter: default medium risk, horizon m=20, all mode.
         hunt=[]
         for x in cross:
-            rows=series[x["code"]]; j=x["j"]; hist=rows[max(0,j-99):j+1]
-            evd,pref=events[x["code"]]; cutoff=bisect_right(evd,day)
-            ah=[]
-            for z in hist:
-                k=bisect_right(evd,z[0]); f=math.exp(pref[cutoff]-pref[k])
-                ah.append((z[0],z[1]*f,z[2]*f,z[3]*f,z[4]*f,z[5]*f,z[6],z[7]))
+            ah=x["adjhist"][-100:]
             if len(ah)<65: continue
             p=[z[4] for z in ah]; L=len(p); now=ah[-1][5] or ah[-1][4]
             res=max(z[2] for z in ah[L-24:L-4])
