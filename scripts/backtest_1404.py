@@ -192,6 +192,7 @@ def main():
             x["network"]=CLAMP(50+avg(peers)*4,0,100) if peers else 50
             x["score"]=CLAMP(x["score"]-50*.09+x["network"]*.09,0,100)
             x["prob"]=100/(1+math.exp(-(x["score"]-50)/11))
+            x["discovery"]=x["gap"]>=.3 and x["gap"]<=8 and x["volratio"]>=1.15 and x["score"]>=54
         cosmos_rank=sorted(cosmos_uni,key=lambda x:x["score"],reverse=True)
         for x in cosmos_rank[:30]:
             sigs.append(make_signal("COSMOS",day,x,5,5, x["vol20"]))
@@ -207,7 +208,7 @@ def main():
             if len(ah)<65: continue
             p=[z[4] for z in ah]; L=len(p); now=ah[-1][5] or ah[-1][4]
             res=max(z[2] for z in ah[L-24:L-4])
-            base=all(z[2]<=res*1.005 for z in ah[L-3:L])
+            base=all(z[2]<=res*1.005 for z in ah[L-4:L-1])
             vol=ah[-1][6]/(avg([z[6] for z in ah[-21:-1]]) or 1)
             R=rsi(p); past=min(rsi(p[:len(p)-i]) for i in range(10))
             high=max(z[2] for z in ah[-60:]); peak=max(z[2] for z in ah[-51:-1])
