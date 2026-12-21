@@ -140,7 +140,6 @@ def main():
             evd,pref=events[code]
             cutoff=bisect_right(evd,day)
             hist=rows[max(0,j-109):j+1]
-            # Adjust all historical OHLC/close using corporate actions known by this signal date.
             adjhist=[]
             for z in hist:
                 k=bisect_right(evd,z[0])
@@ -149,6 +148,12 @@ def main():
             cl=[z[4] for z in adjhist if z[4]>0]
             if len(cl)<65: continue
             now=adjhist[-1][5] or adjhist[-1][4]
+            cross.append(dict(code=code,symbol=meta["symbol"],j=j,row=row,cap=cap,now=now,cl=cl,adjhist=adjhist,score=0,prob=0,gap=0,volratio=0,vol20=0))
+        if not cross: continue
+        # The live COSMOS scanner ranks the market-watch universe by market cap and analyzes only its top 60.
+        cosmos_uni=sorted(cross,key=lambda x:x["cap"],reverse=True)[:60]
+        for x in cosmos_uni:
+            adjhist=x["adjhist"]; cl=x["cl"]; now=x["now"]
             rr=logrets(cl)
             volratio=avg([z[6] for z in adjhist[-5:]])/(avg([z[6] for z in adjhist[-25:-5]]) or 1)
             high60=max(z[2] for z in adjhist[-60:])
@@ -160,7 +165,6 @@ def main():
                 k=max(0,len(adjhist)-len(rv)+i)
                 vrs.append(adjhist[k][6]/(avg([z[6] for z in adjhist[max(0,k-20):k]]) or 1))
             h=hurst(rr[-80:]); e=entropy(rr[-40:]); fd=fractal(cl[-30:])
-            ma20=avg(cl[-20:]); ma50=avg(cl[-50:])
             reg=hmm(rv,vols,vrs)
             mom=CLAMP(50+pct(now,cl[-6])*2+pct(now,cl[-21])*1.1,0,100)
             volscore=CLAMP(50+(volratio-1)*24,0,100)
@@ -168,13 +172,11 @@ def main():
             fractscore=CLAMP(50+(h-.5)*130-(h-.76)*170 if h>.76 else 50+(h-.5)*130,0,100)
             entropyscore=CLAMP((1-e)*100,0,100)
             flow=50.0
-            # COSMOS features() and scoreIt(); Codal headlines unavailable point-in-time => neutral.
             score=CLAMP(mom*.16+volscore*.11+flow*.14+breakout*.14+fractscore*.08+entropyscore*.08+(reg[1]*100)*.12+50*.09+50*.08,0,100)
             prob=100/(1+math.exp(-(score-50)/11))
             vol20=sd(rr[-20:])*math.sqrt(5)*100
             discovery=gap>=.3 and gap<=8 and volratio>=1.15 and score>=54
-            cross.append(dict(code=code,symbol=meta["symbol"],j=j,row=row,cap=cap,now=now,cl=cl,adjhist=adjhist,rr=rr,score=score,prob=prob,vol20=vol20,volratio=volratio,gap=gap,discovery=discovery,flow=flow,h=h,e=e,fd=fd,reg=reg,sector=meta["sector"]))
-        if not cross: continue
+            x.update(rr=rr,volratio=volratio,gap=gap,score=score,prob=prob,vol20=vol20,discovery=discovery,flow=flow,h=h,e=e,fd=fd,reg=reg)
         # Network stage: current code computes peers against the same scanned universe (the OR true condition includes all).
         # To reproduce its actual top-60 universe, calculate network on the 60 largest market-cap rows.
         cosmos_uni=sorted(cross,key=lambda x:x["cap"],reverse=True)[:60]
@@ -208,6 +210,7 @@ def main():
             R=rsi(p); past=min(rsi(p[:len(p)-i]) for i in range(10))
             high=max(z[2] for z in ah[-60:]); peak=max(z[2] for z in ah[-51:-1])
             gap=(1-now/peak)*100 if peak else 999
+            x["gap"]=gap; x["volratio"]=vol; x["vol20"]=0
             zone=0<=gap<=7; up=-3<=gap<0
             near=now>=res*.93
             broke=now>=res*1.02
