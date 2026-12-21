@@ -109,16 +109,16 @@ def simulate(rows, signal_j, peak, horizon=10):
                     "exit_date":d,"exit_price":fill,"return_pct":pct(fill,entry),"holding_sessions":k+1,"hit_date":d}
         if l<=stop:
             fill=o if o<stop else stop
-            return {"status":"SL","entry_date":future[entry_i][0],"entry_price":entry,
+            return {"status":"SL","entry_date":rows[entry_j][0],"entry_price":entry,
                     "exit_date":d,"exit_price":fill,"return_pct":pct(fill,entry),"holding_sessions":k+1,"hit_date":d}
         if h>=target:
             fill=o if o>target else target
-            return {"status":"TP","entry_date":future[entry_i][0],"entry_price":entry,
+            return {"status":"TP","entry_date":rows[entry_j][0],"entry_price":entry,
                     "exit_date":d,"exit_price":fill,"return_pct":pct(fill,entry),"holding_sessions":k+1,"hit_date":d}
     if len(after)<horizon:
-        return {"status":"CENSORED","entry_date":future[entry_i][0],"entry_price":entry,"exit_date":"","exit_price":None,"return_pct":None,"holding_sessions":len(after),"hit_date":""}
+        return {"status":"CENSORED","entry_date":rows[entry_j][0],"entry_price":entry,"exit_date":"","exit_price":None,"return_pct":None,"holding_sessions":len(after),"hit_date":""}
     last=after[-1]
-    return {"status":"TIMEOUT","entry_date":future[entry_i][0],"entry_price":entry,"exit_date":last[0],
+    return {"status":"TIMEOUT","entry_date":rows[entry_j][0],"entry_price":entry,"exit_date":last[0],
             "exit_price":last[4],"return_pct":pct(last[4],entry),"holding_sessions":len(after),"hit_date":""}
 
 def summarize(rows, label):
