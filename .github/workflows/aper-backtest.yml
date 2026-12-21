@@ -1,0 +1,69 @@
+name: Aper 1404 backtest
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backtest_aper_1404.py"
+      - ".github/workflows/aper-backtest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aper-1404-backtest
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Test repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install decompressor
+        run: python -m pip install -r requirements.txt
+
+      - name: Download TSETMC SQLite snapshot
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --retry-delay 3 \
+            https://github.com/ghodsizadeh/tehran-stocks/releases/download/data-latest/tse.sqlite.zst \
+            --output tse.sqlite.zst
+          curl --fail --location --retry 4 --retry-delay 3 \
+            https://github.com/ghodsizadeh/tehran-stocks/releases/download/data-latest/SHA256SUMS \
+            --output SHA256SUMS
+          grep 'tse.sqlite.zst' SHA256SUMS | sha256sum --check -
+
+      - name: Decompress SQLite snapshot
+        run: |
+          python - <<'PY'
+          import zstandard
+          with open("tse.sqlite.zst", "rb") as src, open("tse.sqlite", "wb") as dst:
+              zstandard.ZstdDecompressor().copy_stream(src, dst)
+          PY
+
+      - name: Validate script
+        run: python -m py_compile scripts/backtest_aper_1404.py
+
+      - name: Run Aper backtest
+        run: python scripts/backtest_aper_1404.py --db tse.sqlite --out reports
+
+      - name: Upload Aper reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: aper-1404-backtest
+          path: |
+            reports/aper_backtest_summary.json
+            reports/aper_backtest_metrics.csv
+            reports/aper_backtest_signals.csv
+            reports/aper_backtest_outcomes.csv
+          if-no-files-found: error
+          retention-days: 30
