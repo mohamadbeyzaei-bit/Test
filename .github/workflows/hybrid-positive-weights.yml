@@ -1,0 +1,97 @@
+name: Hybrid Hunter positive-weight optimization
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backtest_hybrid_weights.py"
+      - ".github/workflows/hybrid-positive-weights.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hybrid-positive-weights
+  cancel-in-progress: true
+
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Download and verify TSETMC database
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --retry-delay 3 https://github.com/ghodsizadeh/tehran-stocks/releases/download/data-latest/tse.sqlite.zst --output tse.sqlite.zst
+          curl --fail --location --retry 4 --retry-delay 3 https://github.com/ghodsizadeh/tehran-stocks/releases/download/data-latest/SHA256SUMS --output SHA256SUMS
+          grep 'tse.sqlite.zst' SHA256SUMS | sha256sum --check -
+          python - <<'PY'
+          import zstandard
+          with open("tse.sqlite.zst", "rb") as src, open("tse.sqlite", "wb") as dst:
+              zstandard.ZstdDecompressor().copy_stream(src, dst)
+          PY
+      - name: Run five positive-weight mixes on 1404
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/backtest_hybrid_weights.py
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2025-03-21 --end 2026-03-20 --weights '{"flow":0.20,"volume":0.15,"relative_strength":0.15,"breakout":0.15,"rsi_macd":0.10,"ichimoku":0.10,"turnover":0.10,"fundamental":0.05}' --out reports/1404/baseline
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2025-03-21 --end 2026-03-20 --weights '{"flow":0.25,"volume":0.12,"relative_strength":0.12,"breakout":0.12,"rsi_macd":0.12,"ichimoku":0.10,"turnover":0.10,"fundamental":0.07}' --out reports/1404/flow_focus
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2025-03-21 --end 2026-03-20 --weights '{"flow":0.18,"volume":0.10,"relative_strength":0.12,"breakout":0.12,"rsi_macd":0.16,"ichimoku":0.12,"turnover":0.12,"fundamental":0.08}' --out reports/1404/momentum_balance
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2025-03-21 --end 2026-03-20 --weights '{"flow":0.22,"volume":0.10,"relative_strength":0.14,"breakout":0.10,"rsi_macd":0.14,"ichimoku":0.12,"turnover":0.10,"fundamental":0.08}' --out reports/1404/flow_momentum
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2025-03-21 --end 2026-03-20 --weights '{"flow":0.16,"volume":0.12,"relative_strength":0.14,"breakout":0.12,"rsi_macd":0.14,"ichimoku":0.12,"turnover":0.12,"fundamental":0.08}' --out reports/1404/balanced_all
+      - name: Select winner on 1404 only
+        id: select
+        run: |
+          python - <<'PY'
+          import csv,glob,json,os
+          rows=[]
+          for p in glob.glob("reports/1404/*/backtest_metrics.csv"):
+              with open(p,encoding="utf-8-sig",newline="") as f:
+                  for r in csv.DictReader(f):
+                      if r.get("strategy")=="HUNT_HYBRID_V1" and r.get("horizon_sessions")=="10":
+                          r["path"]=p; rows.append(r)
+          if not rows: raise SystemExit("No 10-session hybrid metrics found")
+          rows.sort(key=lambda r:(float(r["mean_return_pct"]),float(r["tp_before_sl_5_5_pct"] or 0),int(r["n"])),reverse=True)
+          winner=rows[0]
+          summary_path=winner["path"].replace("backtest_metrics.csv","backtest_summary.json")
+          with open(summary_path,encoding="utf-8") as f: summary=json.load(f)
+          weights=summary["component_weights"]
+          os.makedirs("reports",exist_ok=True)
+          with open("reports/selected_weights.json","w",encoding="utf-8") as f: json.dump({"selected_path":winner["path"],"selection_metric":winner,"weights":weights},f,ensure_ascii=False,indent=2)
+          print("Selected:",json.dumps({"path":winner["path"],"weights":weights,"metric":winner},ensure_ascii=False))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("weights="+json.dumps(weights,separators=(",",":"))+"\n")
+          PY
+      - name: Test selected mix and unchanged baseline on 1405
+        env:
+          SELECTED_WEIGHTS: ${{ steps.select.outputs.weights }}
+        run: |
+          set -euo pipefail
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2026-03-21 --end 2026-06-30 --weights "$SELECTED_WEIGHTS" --out reports/1405_oos/selected
+          python scripts/backtest_hybrid_weights.py --db tse.sqlite --start 2026-03-21 --end 2026-06-30 --weights '{"flow":0.20,"volume":0.15,"relative_strength":0.15,"breakout":0.15,"rsi_macd":0.10,"ichimoku":0.10,"turnover":0.10,"fundamental":0.05}' --out reports/1405_oos/baseline
+      - name: Consolidate results
+        run: |
+          python - <<'PY'
+          import csv,glob
+          rows=[]
+          for p in glob.glob("reports/**/backtest_metrics.csv",recursive=True):
+              with open(p,encoding="utf-8-sig",newline="") as f:
+                  for r in csv.DictReader(f): r["experiment_path"]=p; rows.append(r)
+          fields=sorted({k for r in rows for k in r})
+          with open("reports/all_metrics.csv","w",encoding="utf-8-sig",newline="") as f:
+              w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(rows)
+          print("metric rows:",len(rows))
+          PY
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-positive-weight-results
+          path: reports/
+          if-no-files-found: error
+          retention-days: 30
