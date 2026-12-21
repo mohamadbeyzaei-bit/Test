@@ -96,8 +96,7 @@ def read_db(path):
         u=float(r["unadjusted_close"] or 0); a=float(r["adjusted_close"] or 0)
         if u>0 and a>0: adj[str(r["ins_code"])].append((r["date"],a/u))
     clients={}
-    for r in con.execute("""SELECT ins_code,date,buy_i_volume,sell_i_volume,buy_i_count,sell_i_count
-                            FROM client_types WHERE date BETWEEN '2025-03-21' AND '2026-06-30'"""):
+    for r in con.execute("SELECT ins_code,date,buy_i_volume,sell_i_volume,buy_i_count,sell_i_count FROM client_types WHERE date BETWEEN '2025-03-21' AND '2026-06-30'"):
         clients[(str(r["ins_code"]),r["date"])]=(int(r["buy_i_volume"] or 0),int(r["sell_i_volume"] or 0),int(r["buy_i_count"] or 0),int(r["sell_i_count"] or 0))
     con.close()
     sessions=sorted({x[0] for rows in prices.values() for x in rows if x[0]>=START and x[0]<=END and x[6]>0})
