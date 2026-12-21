@@ -283,11 +283,11 @@ def main():
     (out/"backtest_summary.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     if sigs:
         with (out/"backtest_signals.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=list(sigs[0].keys()));w.writeheader()
+            w=csv.DictWriter(f,fieldnames=sorted({k for row in sigs for k in row}));w.writeheader()
             for s in sigs:w.writerow({k:(json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v) for k,v in s.items()})
     if outcomes:
         with (out/"backtest_outcomes.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=list(outcomes[0].keys()));w.writeheader()
+            w=csv.DictWriter(f,fieldnames=sorted({k for row in outcomes for k in row}));w.writeheader()
             for o in outcomes:w.writerow({k:(json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v) for k,v in o.items()})
     with (out/"backtest_metrics.csv").open("w",newline="",encoding="utf-8-sig") as f:
         w=csv.DictWriter(f,fieldnames=list(metrics[0].keys()) if metrics else ["strategy","horizon_sessions","n"]);w.writeheader();w.writerows(metrics)
