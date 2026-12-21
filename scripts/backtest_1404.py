@@ -139,7 +139,7 @@ def main():
             if cap<=0: continue
             evd,pref=events[code]
             cutoff=bisect_right(evd,day)
-            hist=rows[max(0,j-260):j+1]
+            hist=rows[max(0,j-109):j+1]
             # Adjust all historical OHLC/close using corporate actions known by this signal date.
             adjhist=[]
             for z in hist:
@@ -167,8 +167,7 @@ def main():
             breakout=CLAMP(100-max(0,gap)*9-max(0,-gap)*4,0,100)
             fractscore=CLAMP(50+(h-.5)*130-(h-.76)*170 if h>.76 else 50+(h-.5)*130,0,100)
             entropyscore=CLAMP((1-e)*100,0,100)
-            flow=50.0; ct=clients.get((code,day))
-            if ct and (ct[0]+ct[1])>0: flow=CLAMP(50+((ct[0]-ct[1])/(ct[0]+ct[1]))*50,0,100)
+            flow=50.0
             # COSMOS features() and scoreIt(); Codal headlines unavailable point-in-time => neutral.
             score=CLAMP(mom*.16+volscore*.11+flow*.14+breakout*.14+fractscore*.08+entropyscore*.08+(reg[1]*100)*.12+50*.09+50*.08,0,100)
             prob=100/(1+math.exp(-(score-50)/11))
@@ -179,6 +178,12 @@ def main():
         # Network stage: current code computes peers against the same scanned universe (the OR true condition includes all).
         # To reproduce its actual top-60 universe, calculate network on the 60 largest market-cap rows.
         cosmos_uni=sorted(cross,key=lambda x:x["cap"],reverse=True)[:60]
+        # Current COSMOS requests ClientType only for the 24 highest preliminary scores.
+        for x in sorted(cosmos_uni,key=lambda z:z["score"],reverse=True)[:24]:
+            ct=clients.get((x["code"],day))
+            if ct and (ct[0]+ct[1])>0:
+                x["flow"]=CLAMP(50+((ct[0]-ct[1])/(ct[0]+ct[1]))*50,0,100)
+            x["score"]=CLAMP(x["score"]-50*.14+x["flow"]*.14,0,100)
         for x in cosmos_uni:
             peers=[]
             for y in cosmos_uni:
@@ -193,7 +198,7 @@ def main():
         # Hunter: default medium risk, horizon m=20, all mode.
         hunt=[]
         for x in cross:
-            rows=series[x["code"]]; j=x["j"]; hist=rows[max(0,j-260):j+1]
+            rows=series[x["code"]]; j=x["j"]; hist=rows[max(0,j-99):j+1]
             evd,pref=events[x["code"]]; cutoff=bisect_right(evd,day)
             ah=[]
             for z in hist:
