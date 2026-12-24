@@ -1,0 +1,135 @@
+name: CI
+# Independent Codal, TSETMC and Hunter test lanes, full regression, Android lint, and debug APK packaging.
+
+on:
+  push:
+    branches:
+      - rebuild/bourse-only
+      - product/full-platform
+  pull_request:
+    branches:
+      - rebuild/bourse-only
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  codal-tests:
+    name: Codal data and search tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android compile SDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Codal data tests
+        run: ./gradlew --no-daemon :core:data:test --tests 'ir.sarmayehyar.data.codal.*'
+      - name: Codal Android controller tests
+        run: ./gradlew --no-daemon :androidApp:testDebugUnitTest --tests '*CodalSearchControllerTest'
+
+  tsetmc-tests:
+    name: TSETMC providers, parsers and integration contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: TSETMC data and contract tests
+        run: ./gradlew --no-daemon :core:data:test --tests 'ir.sarmayehyar.data.tsetmc.*'
+
+  hunter-tests:
+    name: Hunter scoring and scan controller tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android compile SDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Hunter scoring tests
+        run: ./gradlew --no-daemon :core:domain:test --tests '*StockHunterScoringTest'
+      - name: Hunter scan controller tests
+        run: ./gradlew --no-daemon :androidApp:testDebugUnitTest --tests '*HunterScanControllerTest'
+
+  regression:
+    name: Full regression and Android Kotlin compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android compile SDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Kotlin formatting verification
+        run: ./gradlew --no-daemon ktlintCheck --rerun-tasks --no-build-cache
+      - name: Upload KtLint diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ktlint-diagnostic-reports
+          path: |
+            **/build/reports/ktlint/**
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Full verification
+        run: ./gradlew --no-daemon clean test :androidApp:testDebugUnitTest :androidApp:compileDebugKotlin :androidApp:lintDebug :androidApp:assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: sarmayehyar-new-debug-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
