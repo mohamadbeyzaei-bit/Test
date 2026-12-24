@@ -6,9 +6,11 @@ on:
     branches:
       - rebuild/bourse-only
       - product/full-platform
+      - integrated/sarmayehyar-platform
   pull_request:
     branches:
       - rebuild/bourse-only
+      - integrated/sarmayehyar-platform
   workflow_dispatch:
 
 permissions:
